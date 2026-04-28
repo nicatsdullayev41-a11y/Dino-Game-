@@ -1,0 +1,537 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no">
+    <title>🦖 Dino Runner -- игра как динозавр Google</title>
+    <style>
+        * {
+            user-select: none;
+            -webkit-tap-highlight-color: transparent;
+        }
+
+        body {
+            margin: 0;
+            min-height: 100vh;
+            background: linear-gradient(135deg, #1a472a 0%, #0d2818 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Courier New', monospace;
+            padding: 15px;
+        }
+
+        /* Карточка игры */
+        .game-card {
+            background: #ffffff;
+            border-radius: 40px;
+            padding: 20px 20px 25px 20px;
+            box-shadow: 0 25px 45px rgba(0,0,0,0.3);
+            max-width: 900px;
+            width: 100%;
+        }
+
+        /* Холст где БЕЖИТ ДИНОЗАВР */
+        canvas {
+            display: block;
+            margin: 0 auto;
+            width: 100%;
+            height: auto;
+            background: #f7f7f0;
+            border-radius: 20px;
+            box-shadow: 0 6px 14px rgba(0,0,0,0.15);
+            cursor: pointer;
+        }
+
+        /* Панель счёта */
+        .score-panel {
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            margin-top: 15px;
+            background: #2d2b26;
+            padding: 10px 20px;
+            border-radius: 80px;
+            color: #ffefcf;
+        }
+
+        .score-box {
+            display: flex;
+            gap: 25px;
+            font-size: 20px;
+            font-weight: bold;
+        }
+
+        .score-box span {
+            background: #00000055;
+            padding: 5px 12px;
+            border-radius: 30px;
+        }
+
+        .restart {
+            background: #f5a623;
+            border: none;
+            font-family: inherit;
+            font-size: 18px;
+            font-weight: bold;
+            padding: 7px 24px;
+            border-radius: 50px;
+            cursor: pointer;
+            box-shadow: 0 5px 0 #b45f1b;
+            transition: 0.05s linear;
+        }
+
+        .restart:active {
+            transform: translateY(3px);
+            box-shadow: 0 2px 0 #b45f1b;
+        }
+
+        /* СЕНСОРНЫЕ КНОПКИ (помощь для телефона) */
+        .touch-buttons {
+            display: flex;
+            gap: 18px;
+            margin-top: 20px;
+            justify-content: center;
+        }
+
+        .game-btn {
+            flex: 1;
+            background: #3c5a3a;
+            border: none;
+            border-radius: 60px;
+            padding: 14px 10px;
+            font-size: 26px;
+            font-weight: bold;
+            font-family: monospace;
+            color: white;
+            box-shadow: 0 6px 0 #1e3a1e;
+            transition: 0.03s linear;
+            cursor: pointer;
+            text-align: center;
+        }
+
+        .game-btn:active {
+            transform: translateY(4px);
+            box-shadow: 0 2px 0 #1e3a1e;
+        }
+
+        .jump-telefone {
+            background: #2c6e4f;
+            box-shadow: 0 6px 0 #1b4632;
+        }
+
+        .duck-telefone {
+            background: #d97a2b;
+            box-shadow: 0 6px 0 #9a5518;
+        }
+
+        .info-text {
+            text-align: center;
+            margin-top: 15px;
+            font-size: 13px;
+            background: #ebe2cf;
+            padding: 6px;
+            border-radius: 30px;
+            font-weight: bold;
+            color: #3a2a1a;
+        }
+
+        @media (max-width: 550px) {
+            .game-btn {
+                font-size: 20px;
+                padding: 12px 6px;
+            }
+            .score-box {
+                font-size: 16px;
+                gap: 12px;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="game-card">
+    <!-- ЭТО САМА ИГРА - тут бежит динозавр -->
+    <canvas id="gameCanvas" width="800" height="200" style="width:100%; height:auto; aspect-ratio:800/200"></canvas>
+    
+    <div class="score-panel">
+        <div class="score-box">
+            <span>🏆 СЧЕТ: <span id="scoreValue">0</span></span>
+            <span>⭐ РЕКОРД: <span id="bestValue">0</span></span>
+        </div>
+        <button class="restart" id="resetGameBtn">🔄 НОВАЯ ИГРА</button>
+    </div>
+
+    <!-- КНОПКИ ДЛЯ ТЕЛЕФОНА (облегчают игру, но можно тыкать и в динозавра) -->
+    <div class="touch-buttons">
+        <button class="game-btn jump-telefone" id="mobileJump">⬆️ ПРЫЖОК</button>
+        <button class="game-btn duck-telefone" id="mobileDuck">⬇️ ПРИСЕСТЬ</button>
+    </div>
+    <div class="info-text">
+        🎮 Нажми на динозавра или кнопки | ПРОБЕЛ/СТРЕЛКИ на клавиатуре | Приседай под кактусы
+    </div>
+</div>
+
+<script>
+    (function(){
+        // ==================== ЭТО ПОЛНОЦЕННАЯ ИГРА ====================
+        const canvas = document.getElementById('gameCanvas');
+        const ctx = canvas.getContext('2d');
+        
+        // МИР (координаты)
+        const GROUND = 170;        // уровень земли Y
+        const WIDTH = 800;
+        const HEIGHT = 200;
+        
+        // ПАРАМЕТРЫ ДИНОЗАВРА (его видно сразу)
+        const DINO_W = 22;
+        const DINO_H_NORMAL = 28;
+        const DINO_H_DUCK = 16;
+        const DINO_X = 65;
+        
+        // ФИЗИКА
+        let dinoY = GROUND - DINO_H_NORMAL;
+        let dinoYSpeed = 0;
+        let isDucking = false;
+        let dinoHeight = DINO_H_NORMAL;
+        let onGround = true;
+        
+        // ПРЕПЯТСТВИЯ (КАКТУСЫ)
+        let obstacles = [];
+        const CACTUS_W = 13;
+        const CACTUS_H = 28;
+        const CACTUS_Y = GROUND - CACTUS_H;
+        
+        // ИГРОВЫЕ ПЕРЕМЕННЫЕ
+        let playing = true;
+        let score = 0;
+        let best = 0;
+        let gameSpeed = 5;
+        const BASE_SPEED = 5;
+        const MAX_SPEED = 13;
+        let generateDelay = 0;
+        
+        // UI
+        const scoreSpan = document.getElementById('scoreValue');
+        const bestSpan = document.getElementById('bestValue');
+        
+        // ЗАГРУЗКА РЕКОРДА
+        try {
+            let saved = localStorage.getItem('dinoRealBest');
+            if(saved && !isNaN(parseInt(saved))) {
+                best = parseInt(saved);
+                bestSpan.innerText = best;
+            }
+        } catch(e) {}
+        
+        function updateUI() {
+            scoreSpan.innerText = Math.floor(score);
+            if(Math.floor(score) > best) {
+                bestSpan.innerText = Math.floor(score);
+            }
+        }
+        
+        function saveBest() {
+            if(Math.floor(score) > best) {
+                best = Math.floor(score);
+                try { localStorage.setItem('dinoRealBest', best); } catch(e) {}
+                bestSpan.innerText = best;
+            }
+        }
+        
+        // СБРОС ИГРЫ (динозавр снова бежит)
+        function resetGame() {
+            playing = true;
+            score = 0;
+            gameSpeed = BASE_SPEED;
+            obstacles = [];
+            generateDelay = 0;
+            
+            dinoY = GROUND - DINO_H_NORMAL;
+            dinoYSpeed = 0;
+            isDucking = false;
+            dinoHeight = DINO_H_NORMAL;
+            onGround = true;
+            
+            updateUI();
+        }
+        
+        // ДОБАВИТЬ КАКТУС
+        function addCactus() {
+            obstacles.push({
+                x: WIDTH,
+                w: CACTUS_W,
+                h: CACTUS_H,
+                y: CACTUS_Y
+            });
+        }
+        
+        // ОБНОВЛЕНИЕ ЛОГИКИ (физика, столкновения, счёт)
+        function updateGame() {
+            if(!playing) return;
+            
+            // Скорость растет от очков
+            let spd = BASE_SPEED + Math.floor(score / 450);
+            gameSpeed = Math.min(spd, MAX_SPEED);
+            
+            // Движение кактусов
+            for(let i=0; i<obstacles.length; i++) {
+                obstacles[i].x -= gameSpeed;
+            }
+            obstacles = obstacles.filter(obs => obs.x + obs.w > 0);
+            
+            // Генерация новых кактусов
+            if(obstacles.length === 0) {
+                if(generateDelay > 35) {
+                    addCactus();
+                    generateDelay = 0;
+                }
+            } else {
+                let last = obstacles[obstacles.length-1];
+                let gap = WIDTH - (last.x + last.w);
+                if(gap > 140 && Math.random() < 0.018 && obstacles.length < 3) {
+                    addCactus();
+                }
+            }
+            generateDelay++;
+            
+            // ===== ФИЗИКА ДИНОЗАВРА (прыжки, гравитация) =====
+            dinoYSpeed += 0.72;   // гравитация
+            dinoY += dinoYSpeed;
+            
+            let groundLimit = GROUND - dinoHeight;
+            if(dinoY >= groundLimit) {
+                dinoY = groundLimit;
+                dinoYSpeed = 0;
+                onGround = true;
+            } else {
+                onGround = false;
+            }
+            if(dinoY < 0) {
+                dinoY = 0;
+                if(dinoYSpeed < 0) dinoYSpeed = 0;
+            }
+            
+            // ===== СТОЛКНОВЕНИЕ С КАКТУСАМИ =====
+            const dinoLeft = DINO_X;
+            const dinoRight = DINO_X + DINO_W;
+            const dinoTop = dinoY;
+            const dinoBottom = dinoY + dinoHeight;
+            
+            for(let obs of obstacles) {
+                if(dinoRight > obs.x && dinoLeft < obs.x+obs.w &&
+                   dinoBottom > obs.y && dinoTop < obs.y+obs.h) {
+                    playing = false;
+                    saveBest();
+                    return;
+                }
+            }
+            
+            // Начисление очков (бежим)
+            score += 0.22;
+            updateUI();
+        }
+        
+        // ========== ОТРИСОВКА ИГРЫ (ВИДИМ ДИНОЗАВРА И КАКТУСЫ) ==========
+        function drawGame() {
+            ctx.clearRect(0, 0, WIDTH, HEIGHT);
+            
+            // НЕБО И ОБЛАКА
+            ctx.fillStyle = "#f5f2e3";
+            ctx.fillRect(0, 0, WIDTH, GROUND-5);
+            ctx.fillStyle = "#ded9c4";
+            ctx.beginPath();
+            ctx.ellipse(90, 45, 30, 22, 0, 0, Math.PI*2);
+            ctx.ellipse(125, 38, 34, 26, 0, 0, Math.PI*2);
+            ctx.ellipse(160, 45, 32, 24, 0, 0, Math.PI*2);
+            ctx.fill();
+            ctx.beginPath();
+            ctx.ellipse(650, 68, 36, 28, 0, 0, Math.PI*2);
+            ctx.ellipse(690, 60, 32, 24, 0, 0, Math.PI*2);
+            ctx.ellipse(730, 68, 34, 26, 0, 0, Math.PI*2);
+            ctx.fill();
+            
+            // ЗЕМЛЯ
+            ctx.fillStyle = "#d2a56d";
+            ctx.fillRect(0, GROUND, WIDTH, HEIGHT-GROUND);
+            ctx.fillStyle = "#b87c48";
+            ctx.fillRect(0, GROUND, WIDTH, 3);
+            ctx.fillStyle = "#9a623b";
+            ctx.fillRect(0, GROUND-2, WIDTH, 2);
+            
+            // РИСУЕМ КАКТУСЫ (препятствия)
+            for(let c of obstacles) {
+                ctx.fillStyle = "#5a4a2e";
+                ctx.fillRect(c.x+2, c.y+4, c.w, c.h);
+                ctx.fillStyle = "#2b6e2b";
+                ctx.fillRect(c.x, c.y, c.w, c.h);
+                ctx.fillStyle = "#1f521f";
+                for(let i=0;i<3;i++) {
+                    ctx.fillRect(c.x+3+i*3, c.y+7, 2, 7);
+                    ctx.fillRect(c.x+3+i*3, c.y+18, 2, 6);
+                }
+                ctx.fillStyle = "#e0b02b";
+                ctx.fillRect(c.x+4, c.y+3, 2, 4);
+                ctx.fillRect(c.x+8, c.y+3, 2, 4);
+            }
+            
+            // РИСУЕМ ДИНОЗАВРА (ИГРОК) -- вот он, бежит!
+            const dX = DINO_X;
+            const dY = dinoY;
+            
+            ctx.fillStyle = "#b6a07a";
+            ctx.beginPath();
+            ctx.ellipse(dX+DINO_W/2, GROUND+3, DINO_W/1.5, 5, 0, 0, Math.PI*2);
+            ctx.fill();
+            
+            ctx.fillStyle = "#35322c";
+            ctx.fillRect(dX, dY, DINO_W, dinoHeight);
+            ctx.fillStyle = "#6b5e4a";
+            ctx.fillRect(dX+3, dY+dinoHeight-8, DINO_W-6, 6);
+            // Глаз
+            ctx.fillStyle = "#fff6e0";
+            ctx.beginPath();
+            ctx.arc(dX+DINO_W-6, dY+7, 4.2, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "#111";
+            ctx.beginPath();
+            ctx.arc(dX+DINO_W-4, dY+6, 2, 0, Math.PI*2);
+            ctx.fill();
+            ctx.fillStyle = "white";
+            ctx.beginPath();
+            ctx.arc(dX+DINO_W-2.5, dY+4.2, 1, 0, Math.PI*2);
+            ctx.fill();
+            // Гребень
+            ctx.fillStyle = "#2f2a23";
+            for(let i=0;i<3;i++) ctx.fillRect(dX+5+i*5, dY-4, 3, 6);
+            // Хвост
+            ctx.fillStyle = "#3e3a31";
+            ctx.beginPath();
+            ctx.moveTo(dX-6, dY+dinoHeight-8);
+            ctx.lineTo(dX, dY+dinoHeight-4);
+            ctx.lineTo(dX-3, dY+dinoHeight-1);
+            ctx.fill();
+            
+            if(isDucking) {
+                ctx.fillStyle = "#ffaa44";
+                ctx.font = "bold 14px monospace";
+                ctx.fillText("⚡", dX-9, dY+dinoHeight-6);
+            }
+            
+            // GAME OVER ЭКРАН (если проиграл)
+            if(!playing) {
+                ctx.fillStyle = "rgba(40,30,20,0.85)";
+                ctx.fillRect(0, 0, WIDTH, HEIGHT);
+                ctx.font = "bold 26px 'Courier New'";
+                ctx.fillStyle = "#ffbd6e";
+                ctx.fillText("GAME OVER", WIDTH/2-85, HEIGHT/2-10);
+                ctx.font = "14px monospace";
+                ctx.fillStyle = "#f3bc76";
+                ctx.fillText("нажми НОВАЯ ИГРА", WIDTH/2-85, HEIGHT/2+30);
+            }
+            
+            ctx.font = "bold 20px monospace";
+            ctx.fillStyle = "#594a30";
+            ctx.fillText("⚡"+Math.floor(score), WIDTH-105, 38);
+            ctx.font = "12px monospace";
+            ctx.fillStyle = "#887a58";
+            ctx.fillText("speed "+gameSpeed.toFixed(1), WIDTH-85, 62);
+        }
+        
+        // ========== УПРАВЛЕНИЕ (прыжок и присед) ==========
+        function jump() {
+            if(!playing) return;
+            if(onGround && !isDucking) {
+                dinoYSpeed = -11.4;
+                onGround = false;
+            }
+        }
+        
+        function startDuck() {
+            if(!playing) return;
+            if(!onGround) return;
+            if(isDucking) return;
+            isDucking = true;
+            let oldH = dinoHeight;
+            dinoHeight = DINO_H_DUCK;
+            dinoY += (oldH - dinoHeight);
+            if(dinoY + dinoHeight > GROUND) dinoY = GROUND - dinoHeight;
+        }
+        
+        function stopDuck() {
+            if(!playing) return;
+            if(!isDucking) return;
+            let oldBottom = dinoY + dinoHeight;
+            dinoHeight = DINO_H_NORMAL;
+            dinoY = oldBottom - dinoHeight;
+            if(dinoY + dinoHeight > GROUND) dinoY = GROUND - dinoHeight;
+            if(dinoY < 0) dinoY = 0;
+            isDucking = false;
+        }
+        
+        // ===== ОБРАБОТЧИКИ ДЛЯ ТЕЛЕФОНА И КЛАВИАТУРЫ =====
+        const jumpBtn = document.getElementById('mobileJump');
+        const duckBtn = document.getElementById('mobileDuck');
+        
+        jumpBtn.addEventListener('click', (e) => { e.preventDefault(); jump(); });
+        jumpBtn.addEventListener('touchstart', (e) => { e.preventDefault(); jump(); });
+        
+        duckBtn.addEventListener('mousedown', (e) => { e.preventDefault(); startDuck(); });
+        duckBtn.addEventListener('mouseup', (e) => { e.preventDefault(); stopDuck(); });
+        duckBtn.addEventListener('touchstart', (e) => { e.preventDefault(); startDuck(); });
+        duckBtn.addEventListener('touchend', (e) => { e.preventDefault(); stopDuck(); });
+        duckBtn.addEventListener('touchcancel', (e) => { stopDuck(); });
+        
+        // Клавиатура
+        window.addEventListener('keydown', (e) => {
+            if(e.key === 'ArrowUp' || e.key === ' ' || e.key === 'Space') {
+                e.preventDefault();
+                jump();
+            } else if(e.key === 'ArrowDown') {
+                e.preventDefault();
+                startDuck();
+            }
+        });
+        window.addEventListener('keyup', (e) => {
+            if(e.key === 'ArrowDown') {
+                e.preventDefault();
+                stopDuck();
+            }
+        });
+        
+        // Нажатие на сам canvas (удобно на телефоне)
+        canvas.addEventListener('touchstart', (e) => {
+            e.preventDefault();
+            const rect = canvas.getBoundingClientRect();
+            const touchY = (e.touches[0].clientY - rect.top) * (HEIGHT/rect.height);
+            if(touchY < HEIGHT/2) jump();
+            else startDuck();
+        });
+        canvas.addEventListener('touchend', (e) => {
+            e.preventDefault();
+            stopDuck();
+        });
+        canvas.addEventListener('mousedown', (e) => {
+            const mouseY = e.offsetY;
+            if(mouseY < HEIGHT/2) jump();
+            else startDuck();
+        });
+        canvas.addEventListener('mouseup', () => stopDuck());
+        
+        // Кнопка перезапуска
+        const resetBtn = document.getElementById('resetGameBtn');
+        resetBtn.addEventListener('click', () => { resetGame(); playing=true; stopDuck(); });
+        resetBtn.addEventListener('touchstart', (e) => { e.preventDefault(); resetGame(); playing=true; stopDuck(); });
+        
+        // Запуск цикла анимации
+        function animate() {
+            updateGame();
+            drawGame();
+            requestAnimationFrame(animate);
+        }
+        
+        resetGame();
+        animate();
+    })();
+</script>
+</body>
+      </html>
